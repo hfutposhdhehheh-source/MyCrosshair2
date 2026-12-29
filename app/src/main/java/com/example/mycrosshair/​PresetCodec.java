@@ -6,7 +6,6 @@ import android.graphics.Color;
 public final class PresetCodec {
     private PresetCodec() {}
 
-    // Format: CS3|slot|style|colorHex|alpha|size|thick|gap|len|ox|oy
     public static String exportActive(Context ctx) {
         int slot = PrefsHelper.getActivePreset(ctx);
         int style = PrefsHelper.getStyle(ctx);
