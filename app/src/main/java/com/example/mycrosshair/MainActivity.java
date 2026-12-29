@@ -33,7 +33,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final int REQ_OVERLAY = 1001;
 
-    private int activeTab = 0; // 0: Radar & Power, 1: Style & Preset, 2: Fine Tune
+    private int activeTab = 0;
     private Button[] tabBtns = new Button[3];
     private LinearLayout[] tabPanels = new LinearLayout[3];
 
@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        // 1. HEADER
+        // HEADER
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
         header.addView(tvSlotChip);
         root.addView(header);
 
-        // 2. PERSISTENT STAGE PREVIEW
+        // STAGE PREVIEW
         LinearLayout stageBox = new LinearLayout(this);
         stageBox.setOrientation(LinearLayout.VERTICAL);
         stageBox.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         frame.addView(tvCoords, cLp);
         stageBox.addView(frame);
 
-        // Quick Nudge Strip
+        // QUICK NUDGE
         LinearLayout nudge = new LinearLayout(this);
         nudge.setOrientation(LinearLayout.HORIZONTAL);
         nudge.setPadding(0, dp(9), 0, 0);
@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
         stageBox.addView(nudge);
         root.addView(stageBox);
 
-        // 3. SEGMENTED TABS (ปรับง่าย ไม่ต้องไถยาว)
+        // SEGMENTED TABS
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         tabBar.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -192,10 +192,10 @@ public class MainActivity extends Activity {
         }
         root.addView(tabBar);
 
-        // TAB PANELS
         tabPanels[0] = buildControlPanel();
         tabPanels[1] = buildStylePanel();
-        tabPanels[2] = buildTunePanel();
+        tabPanels[2] = makePanel();
+        fillTunePanel(tabPanels[2]);
 
         for (LinearLayout p : tabPanels) root.addView(p);
         switchTab(0);
@@ -380,9 +380,14 @@ public class MainActivity extends Activity {
         return panel;
     }
 
-    private LinearLayout buildTunePanel() {
-        LinearLayout panel = tabPanels[2] != null ? tabPanels[2] : makePanel();
+    private void rebuildTunePanel() {
+        LinearLayout panel = tabPanels[2];
+        if (panel == null) return;
         panel.removeAllViews();
+        fillTunePanel(panel);
+    }
+
+    private void fillTunePanel(LinearLayout panel) {
         panel.addView(sectionLabel("FINE CALIBRATION"));
         addSlider(panel, "SIZE", 8, 80, PrefsHelper.getSizeDp(this), v -> PrefsHelper.setSizeDp(this, v));
         addSlider(panel, "THICKNESS", 1, 8, PrefsHelper.getThicknessDp(this), v -> PrefsHelper.setThicknessDp(this, v));
@@ -391,11 +396,6 @@ public class MainActivity extends Activity {
         addSlider(panel, "OPACITY", 30, 255, PrefsHelper.getAlpha(this), v -> PrefsHelper.setAlpha(this, v));
         addSlider(panel, "OFFSET X", -120, 120, PrefsHelper.getOffsetX(this), v -> PrefsHelper.setOffsetX(this, v));
         addSlider(panel, "OFFSET Y", -120, 120, PrefsHelper.getOffsetY(this), v -> PrefsHelper.setOffsetY(this, v));
-        return panel;
-    }
-
-    private void rebuildTunePanel() {
-        buildTunePanel();
     }
 
     private void addSlider(LinearLayout parent, String label, int min, int max, int cur, IntSetter setter) {
