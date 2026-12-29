@@ -1,106 +1,122 @@
-package com.example.mycrosshair;
+package com.example.mycrosshair2; // ปรับให้ตรงกับ package จริงของโปรเจกต์
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 
 public class PrefsHelper {
-    private static final String PREF_NAME = "crosshair_prefs";
+    public static final String PREFS_NAME = "crosshair_prefs_v15";
+    public static final String ACTION_REFRESH = "com.example.mycrosshair2.ACTION_REFRESH";
 
-    public static final int STYLE_DOT = 0;
-    public static final int STYLE_CROSS = 1;
-    public static final int STYLE_RING = 2;
-    public static final int STYLE_DOT_RING = 3;
+    // คีย์หลัก
+    public static final String KEY_OVERLAY_ENABLED = "overlay_enabled";
+    public static final String KEY_LOCK_POSITION = "lock_position";
+    public static final String KEY_SNAP_TO_EDGE = "snap_to_edge";
+    public static final String KEY_AUTO_HIDE = "auto_hide";
+    public static final String KEY_ACTIVE_PRESET = "active_preset"; // 0, 1, 2
 
-    public static SharedPreferences prefs(Context ctx) {
-        return ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+    // คีย์ค่าเป้า (ต่อ preset ใช้ prefix เช่น preset_0_)
+    public static final String KEY_COLOR_HEX = "color_hex";
+    public static final String KEY_CENTER_DOT_COLOR = "center_dot_color";
+    public static final String KEY_SIZE_DP = "size_dp";
+    public static final String KEY_THICKNESS_DP = "thickness_dp";
+    public static final String KEY_OFFSET_X_DP = "offset_x_dp";
+    public static final String KEY_OFFSET_Y_DP = "offset_y_dp";
+    public static final String KEY_SHADOW_ENABLED = "shadow_enabled";
+    public static final String KEY_DYNAMIC_ENABLED = "dynamic_enabled";
+
+    private final SharedPreferences prefs;
+
+    public PrefsHelper(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
-    public static int getStyle(Context ctx) {
-        return prefs(ctx).getInt("style", STYLE_DOT_RING);
+    public int getActivePreset() {
+        return prefs.getInt(KEY_ACTIVE_PRESET, 0);
     }
 
-    public static void setStyle(Context ctx, int v) {
-        prefs(ctx).edit().putInt("style", v).apply();
+    public void setActivePreset(int slot) {
+        prefs.edit().putInt(KEY_ACTIVE_PRESET, clampPreset(slot)).apply();
     }
 
-    public static int getColor(Context ctx) {
-        return prefs(ctx).getInt("color", Color.parseColor("#00F5D4"));
+    private String pKey(String base) {
+        return "preset_" + getActivePreset() + "_" + base;
     }
 
-    public static void setColor(Context ctx, int color) {
-        prefs(ctx).edit().putInt("color", color).apply();
+    public String getColorHex() {
+        return prefs.getString(pKey(KEY_COLOR_HEX), "#00FF88");
     }
 
-    public static int getSizeDp(Context ctx) {
-        return prefs(ctx).getInt("size_dp", 22);
+    public void setColorHex(String hex) {
+        prefs.edit().putString(pKey(KEY_COLOR_HEX), hex).apply();
     }
 
-    public static void setSizeDp(Context ctx, int v) {
-        prefs(ctx).edit().putInt("size_dp", Math.max(6, Math.min(80, v))).apply();
+    public String getCenterDotColor() {
+        return prefs.getString(pKey(KEY_CENTER_DOT_COLOR), "#FFFFFF");
     }
 
-    public static int getThicknessDp(Context ctx) {
-        return prefs(ctx).getInt("thick_dp", 2);
+    public void setCenterDotColor(String hex) {
+        prefs.edit().putString(pKey(KEY_CENTER_DOT_COLOR), hex).apply();
     }
 
-    public static void setThicknessDp(Context ctx, int v) {
-        prefs(ctx).edit().putInt("thick_dp", Math.max(1, Math.min(8, v))).apply();
+    public int getOffsetX() {
+        return prefs.getInt(pKey(KEY_OFFSET_X_DP), 0);
     }
 
-    public static int getAlpha(Context ctx) {
-        return prefs(ctx).getInt("alpha", 235);
+    public void setOffsetX(int dp) {
+        prefs.edit().putInt(pKey(KEY_OFFSET_X_DP), dp).apply();
     }
 
-    public static void setAlpha(Context ctx, int v) {
-        prefs(ctx).edit().putInt("alpha", Math.max(30, Math.min(255, v))).apply();
+    public int getOffsetY() {
+        return prefs.getInt(pKey(KEY_OFFSET_Y_DP), 0);
     }
 
-    public static int getOffsetX(Context ctx) {
-        return prefs(ctx).getInt("offset_x", 0);
+    public void setOffsetY(int dp) {
+        prefs.edit().putInt(pKey(KEY_OFFSET_Y_DP), dp).apply();
     }
 
-    public static void setOffsetX(Context ctx, int v) {
-        prefs(ctx).edit().putInt("offset_x", v).apply();
+    public boolean isLocked() {
+        return prefs.getBoolean(KEY_LOCK_POSITION, false);
     }
 
-    public static int getOffsetY(Context ctx) {
-        return prefs(ctx).getInt("offset_y", 0);
+    public void setLocked(boolean locked) {
+        prefs.edit().putBoolean(KEY_LOCK_POSITION, locked).apply();
     }
 
-    public static void setOffsetY(Context ctx, int v) {
-        prefs(ctx).edit().putInt("offset_y", v).apply();
+    public boolean isSnapToEdge() {
+        return prefs.getBoolean(KEY_SNAP_TO_EDGE, true);
     }
 
-    public static boolean isOverlayEnabled(Context ctx) {
-        return prefs(ctx).getBoolean("overlay_enabled", false);
+    public void setSnapToEdge(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SNAP_TO_EDGE, enabled).apply();
     }
 
-    public static void setOverlayEnabled(Context ctx, boolean v) {
-        prefs(ctx).edit().putBoolean("overlay_enabled", v).apply();
+    public boolean isAutoHide() {
+        return prefs.getBoolean(KEY_AUTO_HIDE, true);
     }
 
-    public static boolean isBubbleEnabled(Context ctx) {
-        return prefs(ctx).getBoolean("bubble_enabled", true);
+    public void setAutoHide(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_HIDE, enabled).apply();
     }
 
-    public static void setBubbleEnabled(Context ctx, boolean v) {
-        prefs(ctx).edit().putBoolean("bubble_enabled", v).apply();
+    public boolean isShadowEnabled() {
+        return prefs.getBoolean(pKey(KEY_SHADOW_ENABLED), true);
     }
 
-    public static int getBubbleX(Context ctx) {
-        return prefs(ctx).getInt("bubble_x", 40);
+    public void setShadowEnabled(boolean enabled) {
+        prefs.edit().putBoolean(pKey(KEY_SHADOW_ENABLED), enabled).apply();
     }
 
-    public static void setBubbleX(Context ctx, int v) {
-        prefs(ctx).edit().putInt("bubble_x", v).apply();
+    public boolean isDynamicEnabled() {
+        return prefs.getBoolean(pKey(KEY_DYNAMIC_ENABLED), false);
     }
 
-    public static int getBubbleY(Context ctx) {
-        return prefs(ctx).getInt("bubble_y", 260);
+    public void setDynamicEnabled(boolean enabled) {
+        prefs.edit().putBoolean(pKey(KEY_DYNAMIC_ENABLED), enabled).apply();
     }
 
-    public static void setBubbleY(Context ctx, int v) {
-        prefs(ctx).edit().putInt("bubble_y", v).apply();
+    private int clampPreset(int slot) {
+        if (slot < 0) return 0;
+        if (slot > 2) return 2;
+        return slot;
     }
 }
