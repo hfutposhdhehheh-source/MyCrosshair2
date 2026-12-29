@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -114,7 +115,6 @@ public class OverlayService extends Service {
         dockRoot.setOrientation(LinearLayout.HORIZONTAL);
         dockRoot.setGravity(Gravity.CENTER_VERTICAL);
 
-        // ORB
         orb = new FrameLayout(this);
         orb.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(56)));
 
@@ -140,7 +140,6 @@ public class OverlayService extends Service {
         textBox.addView(orbState);
         orb.addView(textBox);
 
-        // 2-ROW COMPACT DRAWER (ปรับง่าย ไม่เบียดจอ)
         drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
         drawer.setPadding(dp(10), dp(8), dp(10), dp(8));
