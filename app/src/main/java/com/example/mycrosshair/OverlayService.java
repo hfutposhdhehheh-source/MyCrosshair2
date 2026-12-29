@@ -8,7 +8,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -22,19 +24,27 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class OverlayService extends Service {
     public static final String ACTION_REFRESH = "com.example.mycrosshair.ACTION_REFRESH";
-    private static final String CHANNEL_ID = "crosshair_v2_channel";
+    private static final String CHANNEL_ID = "crosshair_v25_dock_channel";
 
     private WindowManager wm;
     private CrosshairView crosshairView;
-    private LinearLayout dockContainer;
-    private TextView bubbleBtn;
-    private LinearLayout quickPanel;
-    private TextView tvDockBadge;
+
+    private LinearLayout dockRoot;
+    private FrameLayout orbWrap;
+    private View orbHalo;
+    private TextView orbCore;
+    private TextView orbSubTag;
+
+    private LinearLayout dockPill;
+    private TextView tvHudMeta;
+    private Button[] slotBtns = new Button[3];
+    private Button btnHide, btnLock;
 
     private WindowManager.LayoutParams crosshairParams;
     private WindowManager.LayoutParams dockParams;
@@ -68,17 +78,17 @@ public class OverlayService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID,
-                    "MyCrosshair v2 Overlay",
+                    "CROSSHAIR STUDIO Dock",
                     NotificationManager.IMPORTANCE_LOW
             );
             if (nm != null) nm.createNotificationChannel(ch);
 
             Notification notif = new Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("CROSSHAIR STUDIO")
-                    .setContentText("Overlay Dock พร้อมใช้งาน")
+                    .setContentTitle("CROSSHAIR STUDIO · v2.5")
+                    .setContentText("Floating HUD Dock Active")
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .build();
-            startForeground(2001, notif);
+            startForeground(2502, notif);
         }
     }
 
@@ -88,11 +98,7 @@ public class OverlayService extends Service {
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                width,
-                height,
-                type,
-                flags,
-                PixelFormat.TRANSLUCENT
+                width, height, type, flags, PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.CENTER;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -104,7 +110,7 @@ public class OverlayService extends Service {
 
     private void createCrosshairOverlay() {
         crosshairView = new CrosshairView(this);
-        int sizePx = dp(200);
+        int sizePx = dp(220);
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -115,58 +121,129 @@ public class OverlayService extends Service {
     }
 
     private void createDockOverlay() {
-        dockContainer = new LinearLayout(this);
-        dockContainer.setOrientation(LinearLayout.HORIZONTAL);
-        dockContainer.setGravity(Gravity.CENTER_VERTICAL);
+        dockRoot = new LinearLayout(this);
+        dockRoot.setOrientation(LinearLayout.HORIZONTAL);
+        dockRoot.setGravity(Gravity.CENTER_VERTICAL);
 
-        // ปุ่มกลมหลัก
-        bubbleBtn = new TextView(this);
-        bubbleBtn.setText("A");
-        bubbleBtn.setTextColor(Color.WHITE);
-        bubbleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        bubbleBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        bubbleBtn.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(52), dp(52));
-        bubbleBtn.setLayoutParams(bLp);
-        styleBubble(false);
+        // Orb Wrap (Halo + Core + Micro Tag)
+        orbWrap = new FrameLayout(this);
+        orbWrap.setLayoutParams(new LinearLayout.LayoutParams(dp(68), dp(68)));
 
-        // แผงด่วนพับได้
-        quickPanel = new LinearLayout(this);
-        quickPanel.setOrientation(LinearLayout.HORIZONTAL);
-        quickPanel.setGravity(Gravity.CENTER_VERTICAL);
-        quickPanel.setPadding(dp(8), dp(6), dp(8), dp(6));
-        quickPanel.setVisibility(View.GONE);
+        orbHalo = new View(this);
+        orbHalo.setLayoutParams(new FrameLayout.LayoutParams(dp(68), dp(68)));
+        orbWrap.addView(orbHalo);
+
+        orbCore = new TextView(this);
+        orbCore.setText("A");
+        orbCore.setTextColor(Color.WHITE);
+        orbCore.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        orbCore.setTypeface(Typeface.DEFAULT_BOLD);
+        orbCore.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(dp(52), dp(52));
+        cLp.gravity = Gravity.CENTER;
+        orbCore.setLayoutParams(cLp);
+        orbWrap.addView(orbCore);
+
+        orbSubTag = new TextView(this);
+        orbSubTag.setText("HUD");
+        orbSubTag.setTextColor(Color.parseColor("#050811"));
+        orbSubTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+        orbSubTag.setTypeface(Typeface.DEFAULT_BOLD);
+        orbSubTag.setPadding(dp(5), dp(1), dp(5), dp(1));
+        GradientDrawable tagBg = new GradientDrawable();
+        tagBg.setCornerRadius(dp(99));
+        tagBg.setColor(Color.parseColor("#22D3EE"));
+        orbSubTag.setBackground(tagBg);
+        FrameLayout.LayoutParams tLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        tLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        tLp.bottomMargin = dp(2);
+        orbSubTag.setLayoutParams(tLp);
+        orbWrap.addView(orbSubTag);
+
+        // Expandable Glass Pill Dock
+        dockPill = new LinearLayout(this);
+        dockPill.setOrientation(LinearLayout.HORIZONTAL);
+        dockPill.setGravity(Gravity.CENTER_VERTICAL);
+        dockPill.setPadding(dp(10), dp(7), dp(10), dp(7));
+        dockPill.setVisibility(View.GONE);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(52));
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(60));
         pLp.leftMargin = dp(8);
-        quickPanel.setLayoutParams(pLp);
+        dockPill.setLayoutParams(pLp);
 
-        GradientDrawable panelBg = new GradientDrawable();
-        panelBg.setCornerRadius(dp(26));
-        panelBg.setColor(Color.parseColor("#E60D1320"));
-        panelBg.setStroke(dp(1), Color.parseColor("#38BDF8"));
-        quickPanel.setBackground(panelBg);
+        GradientDrawable pillBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.parseColor("#F2070E1C"), Color.parseColor("#F217102E"), Color.parseColor("#F20B1D33")}
+        );
+        pillBg.setCornerRadius(dp(30));
+        pillBg.setStroke(dp(2), Color.parseColor("#38BDF8"));
+        dockPill.setBackground(pillBg);
 
-        tvDockBadge = new TextView(this);
-        tvDockBadge.setTextColor(Color.parseColor("#7DD3FC"));
-        tvDockBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tvDockBadge.setPadding(dp(6), 0, dp(6), 0);
-        quickPanel.addView(tvDockBadge);
+        // Meta Badge
+        LinearLayout metaBox = new LinearLayout(this);
+        metaBox.setOrientation(LinearLayout.VERTICAL);
+        metaBox.setGravity(Gravity.CENTER);
+        metaBox.setPadding(dp(6), 0, dp(8), 0);
+        TextView lbl = new TextView(this);
+        lbl.setText("STUDIO");
+        lbl.setTextColor(Color.parseColor("#67E8F9"));
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+        lbl.setTypeface(Typeface.DEFAULT_BOLD);
+        tvHudMeta = new TextView(this);
+        tvHudMeta.setText("P-A");
+        tvHudMeta.setTextColor(Color.WHITE);
+        tvHudMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvHudMeta.setTypeface(Typeface.DEFAULT_BOLD);
+        metaBox.addView(lbl);
+        metaBox.addView(tvHudMeta);
+        dockPill.addView(metaBox);
 
-        quickPanel.addView(makeMiniBtn("สลับ", () -> {
-            int next = (PrefsHelper.getActivePreset(this) + 1) % 3;
-            PrefsHelper.setActivePreset(this, next);
-            applyState();
-        }));
-        quickPanel.addView(makeMiniBtn("ซ่อน", () -> {
+        // A / B / C Chips
+        String[] slots = {"A", "B", "C"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            Button sb = makeChip(slots[i], "#111C33", "#E2E8F0", dp(34));
+            sb.setOnClickListener(v -> {
+                PrefsHelper.setActivePreset(this, idx);
+                applyState();
+            });
+            slotBtns[i] = sb;
+            dockPill.addView(sb);
+        }
+
+        btnHide = makeChip("HIDE", "#2B101B", "#FDA4AF", dp(48));
+        btnHide.setOnClickListener(v -> {
             PrefsHelper.setQuickHidden(this, !PrefsHelper.isQuickHidden(this));
             applyState();
-        }));
-        quickPanel.addView(makeMiniBtn("ล็อก", () -> {
+        });
+        dockPill.addView(btnHide);
+
+        btnLock = makeChip("LOCK", "#0E2922", "#6EE7B7", dp(48));
+        btnLock.setOnClickListener(v -> {
             PrefsHelper.setCrosshairLocked(this, !PrefsHelper.isCrosshairLocked(this));
             applyState();
+        });
+        dockPill.addView(btnLock);
+
+        dockPill.addView(makeChip("X-", "#10203D", "#7DD3FC", dp(34), () -> {
+            PrefsHelper.setOffsetX(this, PrefsHelper.getOffsetX(this) - 2);
+            applyState();
         }));
-        quickPanel.addView(makeMiniBtn("แอป", () -> {
+        dockPill.addView(makeChip("X+", "#10203D", "#7DD3FC", dp(34), () -> {
+            PrefsHelper.setOffsetX(this, PrefsHelper.getOffsetX(this) + 2);
+            applyState();
+        }));
+        dockPill.addView(makeChip("Y-", "#10203D", "#7DD3FC", dp(34), () -> {
+            PrefsHelper.setOffsetY(this, PrefsHelper.getOffsetY(this) - 2);
+            applyState();
+        }));
+        dockPill.addView(makeChip("Y+", "#10203D", "#7DD3FC", dp(34), () -> {
+            PrefsHelper.setOffsetY(this, PrefsHelper.getOffsetY(this) + 2);
+            applyState();
+        }));
+
+        dockPill.addView(makeChip("APP", "#341059", "#F3E8FF", dp(44), () -> {
             Intent open = new Intent(this, MainActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(open);
@@ -174,8 +251,8 @@ public class OverlayService extends Service {
             applyState();
         }));
 
-        dockContainer.addView(bubbleBtn);
-        dockContainer.addView(quickPanel);
+        dockRoot.addView(orbWrap);
+        dockRoot.addView(dockPill);
 
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
@@ -188,7 +265,7 @@ public class OverlayService extends Service {
         dockParams.y = PrefsHelper.getBubbleY(this);
 
         final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
-        bubbleBtn.setOnTouchListener(new View.OnTouchListener() {
+        orbWrap.setOnTouchListener(new View.OnTouchListener() {
             private int initialX, initialY;
             private float downX, downY;
             private boolean moved;
@@ -202,34 +279,35 @@ public class OverlayService extends Service {
                         downX = event.getRawX();
                         downY = event.getRawY();
                         moved = false;
+                        orbWrap.animate().scaleX(0.90f).scaleY(0.90f).setDuration(90).start();
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
                         if (PrefsHelper.isBubbleLocked(OverlayService.this)) return true;
                         int dx = Math.round(event.getRawX() - downX);
                         int dy = Math.round(event.getRawY() - downY);
-                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
-                            moved = true;
-                        }
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) moved = true;
                         if (moved) {
                             dockParams.x = initialX + dx;
                             dockParams.y = initialY + dy;
-                            safeUpdate(dockContainer, dockParams);
+                            safeUpdate(dockRoot, dockParams);
                         }
                         return true;
 
                     case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        orbWrap.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
                         if (moved) {
                             int screenW = getResources().getDisplayMetrics().widthPixels;
-                            int maxSnap = Math.max(0, screenW / 2 - dp(38));
-                            if (Math.abs(dockParams.x) > maxSnap * 0.72f) {
+                            int maxSnap = Math.max(0, screenW / 2 - dp(46));
+                            if (Math.abs(dockParams.x) > maxSnap * 0.70f) {
                                 dockParams.x = dockParams.x >= 0 ? maxSnap : -maxSnap;
-                                safeUpdate(dockContainer, dockParams);
+                                safeUpdate(dockRoot, dockParams);
                             }
                             PrefsHelper.setBubbleX(OverlayService.this, dockParams.x);
                             PrefsHelper.setBubbleY(OverlayService.this, dockParams.y);
-                        } else {
-                            handleBubbleTap();
+                        } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                            handleOrbTap();
                         }
                         return true;
                 }
@@ -237,45 +315,64 @@ public class OverlayService extends Service {
             }
         });
 
-        wm.addView(dockContainer, dockParams);
+        wm.addView(dockRoot, dockParams);
     }
 
-    private Button makeMiniBtn(String text, Runnable action) {
+    private Button makeChip(String text, String bgHex, String textHex, int widthPx) {
+        return makeChip(text, bgHex, textHex, widthPx, null);
+    }
+
+    private Button makeChip(String text, String bgHex, String textHex, int widthPx, Runnable action) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTextColor(Color.parseColor(textHex));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setMinimumWidth(0);
         b.setMinWidth(0);
-        b.setMinimumHeight(dp(36));
-        b.setPadding(dp(8), 0, dp(8), 0);
+        b.setMinimumHeight(dp(42));
+        b.setPadding(dp(4), 0, dp(4), 0);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(12));
-        bg.setColor(Color.parseColor("#1E293B"));
+        bg.setCornerRadius(dp(14));
+        bg.setColor(Color.parseColor(bgHex));
+        bg.setStroke(dp(1), Color.parseColor("#2A3B59"));
         b.setBackground(bg);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(widthPx, dp(42));
         lp.leftMargin = dp(4);
         b.setLayoutParams(lp);
-        b.setOnClickListener(v -> action.run());
+        if (action != null) b.setOnClickListener(v -> action.run());
         return b;
     }
 
-    private void styleBubble(boolean hidden) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(hidden ? Color.parseColor("#CC3F1D24") : Color.parseColor("#E60F172A"));
-        bg.setStroke(dp(2), hidden ? Color.parseColor("#FB7185") : Color.parseColor("#38BDF8"));
-        bubbleBtn.setBackground(bg);
+    private void styleOrb(boolean hidden, boolean locked) {
+        int accent = hidden ? Color.parseColor("#FB7185")
+                : (locked ? Color.parseColor("#34D399") : Color.parseColor("#22D3EE"));
+
+        GradientDrawable halo = new GradientDrawable();
+        halo.setShape(GradientDrawable.OVAL);
+        halo.setColor(hidden ? Color.parseColor("#28FB7185") : Color.parseColor("#2422D3EE"));
+        halo.setStroke(dp(2), accent);
+        orbHalo.setBackground(halo);
+
+        GradientDrawable coreBg = new GradientDrawable();
+        coreBg.setShape(GradientDrawable.OVAL);
+        coreBg.setColor(hidden ? Color.parseColor("#F0360C18") : Color.parseColor("#F2091121"));
+        coreBg.setStroke(dp(2), Color.WHITE);
+        orbCore.setBackground(coreBg);
+
+        GradientDrawable tagBg = new GradientDrawable();
+        tagBg.setCornerRadius(dp(99));
+        tagBg.setColor(accent);
+        orbSubTag.setBackground(tagBg);
+        orbSubTag.setText(hidden ? "OFF" : (locked ? "LOCK" : "LIVE"));
     }
 
-    private void handleBubbleTap() {
+    private void handleOrbTap() {
         long now = SystemClock.uptimeMillis();
-        if (now - lastTapTime < 320) {
-            // ดับเบิลแท็บ = ซ่อน/แสดงไว
+        if (now - lastTapTime < 300) {
             PrefsHelper.setQuickHidden(this, !PrefsHelper.isQuickHidden(this));
             expanded = false;
             applyState();
@@ -283,20 +380,18 @@ public class OverlayService extends Service {
             return;
         }
         lastTapTime = now;
-
         handler.postDelayed(() -> {
-            if (lastTapTime != 0 && SystemClock.uptimeMillis() - lastTapTime >= 310) {
-                // แตะครั้งเดียว = กาง/พับแผงด่วน
+            if (lastTapTime != 0 && SystemClock.uptimeMillis() - lastTapTime >= 290) {
                 expanded = !expanded;
                 applyState();
                 lastTapTime = 0;
             }
-        }, 320);
+        }, 300);
     }
 
     private void applyState() {
         if (crosshairView != null && crosshairParams != null) {
-            int boxSize = dp(Math.max(200, PrefsHelper.getSizeDp(this) * 4 + 80));
+            int boxSize = dp(Math.max(220, PrefsHelper.getSizeDp(this) * 4 + 90));
             crosshairParams.width = boxSize;
             crosshairParams.height = boxSize;
             crosshairParams.x = dp(PrefsHelper.getOffsetX(this));
@@ -307,31 +402,51 @@ public class OverlayService extends Service {
             safeUpdate(crosshairView, crosshairParams);
         }
 
-        if (dockContainer != null && dockParams != null) {
+        if (dockRoot != null && dockParams != null) {
             boolean showBubble = PrefsHelper.isBubbleEnabled(this);
-            dockContainer.setVisibility(showBubble ? View.VISIBLE : View.GONE);
+            dockRoot.setVisibility(showBubble ? View.VISIBLE : View.GONE);
 
             int preset = PrefsHelper.getActivePreset(this);
             char slotChar = (char) ('A' + preset);
             boolean hidden = PrefsHelper.isQuickHidden(this);
             boolean locked = PrefsHelper.isCrosshairLocked(this);
 
-            styleBubble(hidden);
-            bubbleBtn.setText(hidden ? "OFF" : (locked ? slotChar + "🔒" : String.valueOf(slotChar)));
-            tvDockBadge.setText("P-" + slotChar + (locked ? " · LOCK" : ""));
-            quickPanel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            styleOrb(hidden, locked);
+            orbCore.setText(String.valueOf(slotChar));
+            tvHudMeta.setText("P-" + slotChar);
+            dockPill.setVisibility(expanded ? View.VISIBLE : View.GONE);
+
+            for (int i = 0; i < 3; i++) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(14));
+                if (i == preset) {
+                    bg.setColor(Color.parseColor("#0284C7"));
+                    bg.setStroke(dp(2), Color.parseColor("#7DD3FC"));
+                } else {
+                    bg.setColor(Color.parseColor("#111C33"));
+                    bg.setStroke(dp(1), Color.parseColor("#2A3B59"));
+                }
+                slotBtns[i].setBackground(bg);
+            }
+
+            Drawable hideBg = btnHide.getBackground();
+            if (hideBg instanceof GradientDrawable) {
+                ((GradientDrawable) hideBg).setColor(hidden ? Color.parseColor("#9F1239") : Color.parseColor("#2B101B"));
+            }
+            Drawable lockBg = btnLock.getBackground();
+            if (lockBg instanceof GradientDrawable) {
+                ((GradientDrawable) lockBg).setColor(locked ? Color.parseColor("#047857") : Color.parseColor("#0E2922"));
+            }
 
             dockParams.x = PrefsHelper.getBubbleX(this);
             dockParams.y = PrefsHelper.getBubbleY(this);
-            safeUpdate(dockContainer, dockParams);
+            safeUpdate(dockRoot, dockParams);
         }
     }
 
     private void safeUpdate(View view, WindowManager.LayoutParams params) {
         try {
-            if (view.isAttachedToWindow()) {
-                wm.updateViewLayout(view, params);
-            }
+            if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
         } catch (Exception ignored) {
         }
     }
@@ -346,7 +461,7 @@ public class OverlayService extends Service {
         handler.removeCallbacksAndMessages(null);
         try {
             if (crosshairView != null && crosshairView.isAttachedToWindow()) wm.removeView(crosshairView);
-            if (dockContainer != null && dockContainer.isAttachedToWindow()) wm.removeView(dockContainer);
+            if (dockRoot != null && dockRoot.isAttachedToWindow()) wm.removeView(dockRoot);
         } catch (Exception ignored) {
         }
     }
