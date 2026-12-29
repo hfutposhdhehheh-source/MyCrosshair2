@@ -4,139 +4,167 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 public class OverlayService extends Service {
-    public static final String ACTION_REFRESH = "com.example.mycrosshair.REFRESH";
-    public static final String ACTION_STOP = "com.example.mycrosshair.STOP";
+    public static final String ACTION_REFRESH = "com.example.mycrosshair.ACTION_REFRESH";
+    private static final String CHANNEL_ID = "crosshair_v2_channel";
 
     private WindowManager wm;
     private CrosshairView crosshairView;
-    private WindowManager.LayoutParams crosshairParams;
-
     private TextView bubbleView;
+    private WindowManager.LayoutParams crosshairParams;
     private WindowManager.LayoutParams bubbleParams;
 
-    private LinearLayout panelView;
-    private WindowManager.LayoutParams panelParams;
-
-    private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (intent == null) return;
-            if (ACTION_STOP.equals(intent.getAction())) {
-                stopSelf();
-            } else if (ACTION_REFRESH.equals(intent.getAction())) {
-                applyAllStates();
-            }
-        }
-    };
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long lastTapTime = 0;
 
     @Override
     public void onCreate() {
         super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        startForegroundNotif();
-
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(ACTION_REFRESH);
-        filter.addAction(ACTION_STOP);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(receiver, filter);
-        }
-
-        setupCrosshair();
-        setupBubble();
-        applyAllStates();
+        startForegroundCompat();
+        createCrosshairOverlay();
+        createBubbleOverlay();
+        applyState();
     }
 
-    private void setupCrosshair() {
-        crosshairView = new CrosshairView(this);
-        int boxPx = dp(160);
-        crosshairParams = new WindowManager.LayoutParams(
-            boxPx,
-            boxPx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        applyState();
+        return START_STICKY;
+    }
+
+    private void startForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            NotificationChannel ch = new NotificationChannel(
+                    CHANNEL_ID,
+                    "MyCrosshair v2 Overlay",
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            if (nm != null) nm.createNotificationChannel(ch);
+
+            Notification notif = new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("MyCrosshair 2.0")
+                    .setContentText("กำลังทำงานบนหน้าจอ")
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .build();
+            startForeground(2001, notif);
+        }
+    }
+
+    private WindowManager.LayoutParams baseParams(int width, int height, int flags) {
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                width,
+                height,
+                type,
+                flags,
+                PixelFormat.TRANSLUCENT
         );
-        crosshairParams.gravity = Gravity.CENTER;
+        params.gravity = Gravity.CENTER;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        return params;
+    }
+
+    private void createCrosshairOverlay() {
+        crosshairView = new CrosshairView(this);
+        int sizePx = dp(180);
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+
+        crosshairParams = baseParams(sizePx, sizePx, flags);
         wm.addView(crosshairView, crosshairParams);
     }
 
-    private void setupBubble() {
+    private void createBubbleOverlay() {
         bubbleView = new TextView(this);
-        bubbleView.setText("⌖");
-        bubbleView.setTextColor(Color.parseColor("#00F5D4"));
-        bubbleView.setTextSize(20);
+        bubbleView.setText("v2");
+        bubbleView.setTextColor(Color.WHITE);
+        bubbleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         bubbleView.setGravity(Gravity.CENTER);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.parseColor("#CC0F172A"));
+        bg.setColor(Color.parseColor("#CC141821"));
         bg.setStroke(dp(2), Color.parseColor("#38BDF8"));
         bubbleView.setBackground(bg);
 
-        bubbleParams = new WindowManager.LayoutParams(
-            dp(52),
-            dp(52),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        );
-        bubbleParams.gravity = Gravity.TOP | Gravity.START;
+        int sizePx = dp(48);
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+
+        bubbleParams = baseParams(sizePx, sizePx, flags);
         bubbleParams.x = PrefsHelper.getBubbleX(this);
         bubbleParams.y = PrefsHelper.getBubbleY(this);
 
+        final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
-            private int startX, startY;
+            private int initialX, initialY;
             private float downX, downY;
             private boolean moved;
 
             @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getAction()) {
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        startX = bubbleParams.x;
-                        startY = bubbleParams.y;
-                        downX = e.getRawX();
-                        downY = e.getRawY();
+                        initialX = bubbleParams.x;
+                        initialY = bubbleParams.y;
+                        downX = event.getRawX();
+                        downY = event.getRawY();
                         moved = false;
                         return true;
+
                     case MotionEvent.ACTION_MOVE:
-                        int dx = (int) (e.getRawX() - downX);
-                        int dy = (int) (e.getRawY() - downY);
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) moved = true;
-                        bubbleParams.x = Math.max(0, startX + dx);
-                        bubbleParams.y = Math.max(0, startY + dy);
-                        wm.updateViewLayout(bubbleView, bubbleParams);
+                        if (PrefsHelper.isBubbleLocked(OverlayService.this)) return true;
+                        int dx = Math.round(event.getRawX() - downX);
+                        int dy = Math.round(event.getRawY() - downY);
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
+                            moved = true;
+                        }
+                        if (moved) {
+                            bubbleParams.x = initialX + dx;
+                            bubbleParams.y = initialY + dy;
+                            safeUpdate(bubbleView, bubbleParams);
+                        }
                         return true;
+
                     case MotionEvent.ACTION_UP:
-                        PrefsHelper.setBubbleX(OverlayService.this, bubbleParams.x);
-                        PrefsHelper.setBubbleY(OverlayService.this, bubbleParams.y);
-                        if (!moved) toggleQuickPanel();
+                        if (moved) {
+                            PrefsHelper.setBubbleX(OverlayService.this, bubbleParams.x);
+                            PrefsHelper.setBubbleY(OverlayService.this, bubbleParams.y);
+                        } else {
+                            handleBubbleTap();
+                        }
                         return true;
                 }
                 return false;
@@ -146,173 +174,85 @@ public class OverlayService extends Service {
         wm.addView(bubbleView, bubbleParams);
     }
 
-    private void toggleQuickPanel() {
-        if (panelView != null) {
-            wm.removeView(panelView);
-            panelView = null;
+    private void handleBubbleTap() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastTapTime < 350) {
+            // ดับเบิลแท็บ = ซ่อน/แสดงเป้าไว
+            boolean nextHidden = !PrefsHelper.isQuickHidden(this);
+            PrefsHelper.setQuickHidden(this, nextHidden);
+            applyState();
+            lastTapTime = 0;
             return;
         }
+        lastTapTime = now;
 
-        panelView = new LinearLayout(this);
-        panelView.setOrientation(LinearLayout.VERTICAL);
-        panelView.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-        GradientDrawable card = new GradientDrawable();
-        card.setCornerRadius(dp(18));
-        card.setColor(Color.parseColor("#F20B1220"));
-        card.setStroke(dp(1), Color.parseColor("#334155"));
-        panelView.setBackground(card);
-
-        TextView title = new TextView(this);
-        title.setText("QUICK TUNE • เป้ากลางจอ");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(13);
-        panelView.addView(title);
-
-        // Toggle เป้า
-        Button btnToggle = new Button(this);
-        btnToggle.setText(PrefsHelper.isOverlayEnabled(this) ? "ซ่อนเป้า" : "แสดงเป้า");
-        btnToggle.setOnClickListener(v -> {
-            boolean next = !PrefsHelper.isOverlayEnabled(this);
-            PrefsHelper.setOverlayEnabled(this, next);
-            btnToggle.setText(next ? "ซ่อนเป้า" : "แสดงเป้า");
-            applyAllStates();
-        });
-        panelView.addView(btnToggle);
-
-        // สไลเดอร์ขนาด
-        TextView tvSize = new TextView(this);
-        tvSize.setTextColor(Color.parseColor("#94A3B8"));
-        tvSize.setTextSize(12);
-        panelView.addView(tvSize);
-
-        SeekBar sbSize = new SeekBar(this);
-        sbSize.setMax(74);
-        sbSize.setProgress(PrefsHelper.getSizeDp(this) - 6);
-        tvSize.setText("ขนาด: " + PrefsHelper.getSizeDp(this) + " dp");
-        sbSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
-                int v = p + 6;
-                PrefsHelper.setSizeDp(OverlayService.this, v);
-                tvSize.setText("ขนาด: " + v + " dp");
-                crosshairView.refreshFromPrefs();
+        handler.postDelayed(() -> {
+            if (lastTapTime != 0 && SystemClock.uptimeMillis() - lastTapTime >= 340) {
+                // แตะครั้งเดียว = สลับพรีเซ็ต A -> B -> C
+                int nextPreset = (PrefsHelper.getActivePreset(this) + 1) % 3;
+                PrefsHelper.setActivePreset(this, nextPreset);
+                applyState();
+                lastTapTime = 0;
             }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        panelView.addView(sbSize);
-
-        // ปุ่มขยับ X / Y แบบไว
-        LinearLayout moveRow = new LinearLayout(this);
-        moveRow.setOrientation(LinearLayout.HORIZONTAL);
-        moveRow.addView(makeTinyBtn("←", () -> moveOffset(-3, 0)));
-        moveRow.addView(makeTinyBtn("→", () -> moveOffset(3, 0)));
-        moveRow.addView(makeTinyBtn("↑", () -> moveOffset(0, -3)));
-        moveRow.addView(makeTinyBtn("↓", () -> moveOffset(0, 3)));
-        moveRow.addView(makeTinyBtn("0,0", () -> {
-            PrefsHelper.setOffsetX(this, 0);
-            PrefsHelper.setOffsetY(this, 0);
-            applyAllStates();
-        }));
-        panelView.addView(moveRow);
-
-        // สลับทรงเป้าไว
-        LinearLayout styleRow = new LinearLayout(this);
-        styleRow.setOrientation(LinearLayout.HORIZONTAL);
-        styleRow.addView(makeTinyBtn("จุด", () -> setStyleNow(PrefsHelper.STYLE_DOT)));
-        styleRow.addView(makeTinyBtn("กากบาท", () -> setStyleNow(PrefsHelper.STYLE_CROSS)));
-        styleRow.addView(makeTinyBtn("วงแหวน", () -> setStyleNow(PrefsHelper.STYLE_RING)));
-        styleRow.addView(makeTinyBtn("ผสม", () -> setStyleNow(PrefsHelper.STYLE_DOT_RING)));
-        panelView.addView(styleRow);
-
-        // ปิดแผง / เปิดแอปเต็ม
-        LinearLayout bottomRow = new LinearLayout(this);
-        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-        bottomRow.addView(makeTinyBtn("แอปหลัก", () -> {
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-            toggleQuickPanel();
-        }));
-        bottomRow.addView(makeTinyBtn("ปิดแผง", this::toggleQuickPanel));
-        panelView.addView(bottomRow);
-
-        panelParams = new WindowManager.LayoutParams(
-            dp(290),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        );
-        panelParams.gravity = Gravity.CENTER;
-        wm.addView(panelView, panelParams);
+        }, 350);
     }
 
-    private Button makeTinyBtn(String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setTextSize(11);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
-        lp.setMargins(dp(2), dp(4), dp(2), dp(2));
-        b.setLayoutParams(lp);
-        b.setOnClickListener(v -> action.run());
-        return b;
+    private void applyState() {
+        if (crosshairView != null && crosshairParams != null) {
+            int boxSize = dp(Math.max(180, PrefsHelper.getSizeDp(this) * 4 + 80));
+            crosshairParams.width = boxSize;
+            crosshairParams.height = boxSize;
+            crosshairParams.x = dp(PrefsHelper.getOffsetX(this));
+            crosshairParams.y = dp(PrefsHelper.getOffsetY(this));
+            boolean showCross = PrefsHelper.isOverlayEnabled(this) && !PrefsHelper.isQuickHidden(this);
+            crosshairView.setVisibility(showCross ? View.VISIBLE : View.GONE);
+            crosshairView.invalidate();
+            safeUpdate(crosshairView, crosshairParams);
+        }
+
+        if (bubbleView != null && bubbleParams != null) {
+            boolean showBubble = PrefsHelper.isBubbleEnabled(this);
+            bubbleView.setVisibility(showBubble ? View.VISIBLE : View.GONE);
+            char slotChar = (char) ('A' + PrefsHelper.getActivePreset(this));
+            if (PrefsHelper.isQuickHidden(this)) {
+                bubbleView.setText("OFF");
+            } else if (PrefsHelper.isCrosshairLocked(this)) {
+                bubbleView.setText(slotChar + "🔒");
+            } else {
+                bubbleView.setText(String.valueOf(slotChar));
+            }
+            bubbleParams.x = PrefsHelper.getBubbleX(this);
+            bubbleParams.y = PrefsHelper.getBubbleY(this);
+            safeUpdate(bubbleView, bubbleParams);
+        }
     }
 
-    private void setStyleNow(int s) {
-        PrefsHelper.setStyle(this, s);
-        crosshairView.refreshFromPrefs();
+    private void safeUpdate(View view, WindowManager.LayoutParams params) {
+        try {
+            if (view.isAttachedToWindow()) {
+                wm.updateViewLayout(view, params);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
-    private void moveOffset(int dx, int dy) {
-        PrefsHelper.setOffsetX(this, PrefsHelper.getOffsetX(this) + dx);
-        PrefsHelper.setOffsetY(this, PrefsHelper.getOffsetY(this) + dy);
-        applyAllStates();
-    }
-
-    private void applyAllStates() {
-        if (!Settings.canDrawOverlays(this)) return;
-        crosshairView.refreshFromPrefs();
-        crosshairParams.x = PrefsHelper.getOffsetX(this);
-        crosshairParams.y = PrefsHelper.getOffsetY(this);
-        crosshairView.setVisibility(PrefsHelper.isOverlayEnabled(this) ? View.VISIBLE : View.GONE);
-        wm.updateViewLayout(crosshairView, crosshairParams);
-
-        bubbleView.setVisibility(PrefsHelper.isBubbleEnabled(this) ? View.VISIBLE : View.GONE);
-    }
-
-    private void startForegroundNotif() {
-        String channelId = "crosshair_channel";
-        NotificationChannel channel = new NotificationChannel(
-            channelId, "Crosshair Service", NotificationManager.IMPORTANCE_LOW
-        );
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) manager.createNotificationChannel(channel);
-
-        Notification notif = new Notification.Builder(this, channelId)
-            .setContentTitle("เป้ากลางจอ • โหมดพรีเมียม")
-            .setContentText("แตะปุ่มลอยเพื่อจูนเป้าได้ทันที")
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .build();
-        startForeground(1, notif);
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-        try { unregisterReceiver(receiver); } catch (Exception ignored) {}
-        if (panelView != null) { wm.removeView(panelView); panelView = null; }
-        if (bubbleView != null) { wm.removeView(bubbleView); bubbleView = null; }
-        if (crosshairView != null) { wm.removeView(crosshairView); crosshairView = null; }
+        handler.removeCallbacksAndMessages(null);
+        try {
+            if (crosshairView != null && crosshairView.isAttachedToWindow()) wm.removeView(crosshairView);
+            if (bubbleView != null && bubbleView.isAttachedToWindow()) wm.removeView(bubbleView);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     public IBinder onBind(Intent intent) {
         return null;
-    }
-
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
     }
 }
