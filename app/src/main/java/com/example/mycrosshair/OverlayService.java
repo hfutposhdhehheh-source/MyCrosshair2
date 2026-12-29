@@ -10,7 +10,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -52,6 +51,8 @@ public class OverlayService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long lastTapTime = 0;
     private boolean expanded = false;
+    private boolean snappedRight = false;
+    private boolean lastOrderRight = false;
 
     @Override
     public void onCreate() {
@@ -165,12 +166,10 @@ public class OverlayService extends Service {
         dockPill = new LinearLayout(this);
         dockPill.setOrientation(LinearLayout.HORIZONTAL);
         dockPill.setGravity(Gravity.CENTER_VERTICAL);
-        dockPill.setPadding(dp(10), dp(7), dp(10), dp(7));
+        dockPill.setPadding(dp(9), dp(7), dp(9), dp(7));
         dockPill.setVisibility(View.GONE);
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(60));
-        pLp.leftMargin = dp(8);
-        dockPill.setLayoutParams(pLp);
+        dockPill.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(60)));
 
         GradientDrawable pillBg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -184,7 +183,7 @@ public class OverlayService extends Service {
         LinearLayout metaBox = new LinearLayout(this);
         metaBox.setOrientation(LinearLayout.VERTICAL);
         metaBox.setGravity(Gravity.CENTER);
-        metaBox.setPadding(dp(6), 0, dp(8), 0);
+        metaBox.setPadding(dp(5), 0, dp(6), 0);
         TextView lbl = new TextView(this);
         lbl.setText("STUDIO");
         lbl.setTextColor(Color.parseColor("#67E8F9"));
@@ -203,7 +202,7 @@ public class OverlayService extends Service {
         String[] slots = {"A", "B", "C"};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            Button sb = makeChip(slots[i], "#111C33", "#E2E8F0", dp(34));
+            Button sb = makeChip(slots[i], "#111C33", "#E2E8F0", dp(32));
             sb.setOnClickListener(v -> {
                 PrefsHelper.setActivePreset(this, idx);
                 applyState();
@@ -212,38 +211,38 @@ public class OverlayService extends Service {
             dockPill.addView(sb);
         }
 
-        btnHide = makeChip("HIDE", "#2B101B", "#FDA4AF", dp(48));
+        btnHide = makeChip("HIDE", "#2B101B", "#FDA4AF", dp(44));
         btnHide.setOnClickListener(v -> {
             PrefsHelper.setQuickHidden(this, !PrefsHelper.isQuickHidden(this));
             applyState();
         });
         dockPill.addView(btnHide);
 
-        btnLock = makeChip("LOCK", "#0E2922", "#6EE7B7", dp(48));
+        btnLock = makeChip("LOCK", "#0E2922", "#6EE7B7", dp(44));
         btnLock.setOnClickListener(v -> {
             PrefsHelper.setCrosshairLocked(this, !PrefsHelper.isCrosshairLocked(this));
             applyState();
         });
         dockPill.addView(btnLock);
 
-        dockPill.addView(makeChip("X-", "#10203D", "#7DD3FC", dp(34), () -> {
+        dockPill.addView(makeChip("X-", "#10203D", "#7DD3FC", dp(30), () -> {
             PrefsHelper.setOffsetX(this, PrefsHelper.getOffsetX(this) - 2);
             applyState();
         }));
-        dockPill.addView(makeChip("X+", "#10203D", "#7DD3FC", dp(34), () -> {
+        dockPill.addView(makeChip("X+", "#10203D", "#7DD3FC", dp(30), () -> {
             PrefsHelper.setOffsetX(this, PrefsHelper.getOffsetX(this) + 2);
             applyState();
         }));
-        dockPill.addView(makeChip("Y-", "#10203D", "#7DD3FC", dp(34), () -> {
+        dockPill.addView(makeChip("Y-", "#10203D", "#7DD3FC", dp(30), () -> {
             PrefsHelper.setOffsetY(this, PrefsHelper.getOffsetY(this) - 2);
             applyState();
         }));
-        dockPill.addView(makeChip("Y+", "#10203D", "#7DD3FC", dp(34), () -> {
+        dockPill.addView(makeChip("Y+", "#10203D", "#7DD3FC", dp(30), () -> {
             PrefsHelper.setOffsetY(this, PrefsHelper.getOffsetY(this) + 2);
             applyState();
         }));
 
-        dockPill.addView(makeChip("APP", "#341059", "#F3E8FF", dp(44), () -> {
+        dockPill.addView(makeChip("APP", "#341059", "#F3E8FF", dp(42), () -> {
             Intent open = new Intent(this, MainActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(open);
@@ -263,6 +262,7 @@ public class OverlayService extends Service {
         );
         dockParams.x = PrefsHelper.getBubbleX(this);
         dockParams.y = PrefsHelper.getBubbleY(this);
+        snappedRight = dockParams.x >= 0;
 
         final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         orbWrap.setOnTouchListener(new View.OnTouchListener() {
@@ -296,16 +296,20 @@ public class OverlayService extends Service {
 
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        orbWrap.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                        orbWrap.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
                         if (moved) {
                             int screenW = getResources().getDisplayMetrics().widthPixels;
                             int maxSnap = Math.max(0, screenW / 2 - dp(46));
                             if (Math.abs(dockParams.x) > maxSnap * 0.70f) {
-                                dockParams.x = dockParams.x >= 0 ? maxSnap : -maxSnap;
+                                snappedRight = dockParams.x >= 0;
+                                dockParams.x = snappedRight ? maxSnap : -maxSnap;
                                 safeUpdate(dockRoot, dockParams);
+                            } else {
+                                snappedRight = dockParams.x >= 0;
                             }
                             PrefsHelper.setBubbleX(OverlayService.this, dockParams.x);
                             PrefsHelper.setBubbleY(OverlayService.this, dockParams.y);
+                            rebuildDockOrderIfNeeded();
                         } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                             handleOrbTap();
                         }
@@ -316,6 +320,33 @@ public class OverlayService extends Service {
         });
 
         wm.addView(dockRoot, dockParams);
+    }
+
+    private void rebuildDockOrderIfNeeded() {
+        boolean wantRight = snappedRight;
+        if (dockRoot.getChildCount() == 2 && wantRight == lastOrderRight) return;
+
+        dockRoot.removeAllViews();
+        LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(60));
+
+        if (wantRight) {
+            pillLp.rightMargin = dp(8);
+            pillLp.leftMargin = 0;
+            dockPill.setLayoutParams(pillLp);
+            orbWrap.setLayoutParams(orbLp);
+            dockRoot.addView(dockPill);
+            dockRoot.addView(orbWrap);
+        } else {
+            pillLp.leftMargin = dp(8);
+            pillLp.rightMargin = 0;
+            dockPill.setLayoutParams(pillLp);
+            orbWrap.setLayoutParams(orbLp);
+            dockRoot.addView(orbWrap);
+            dockRoot.addView(dockPill);
+        }
+        lastOrderRight = wantRight;
     }
 
     private Button makeChip(String text, String bgHex, String textHex, int widthPx) {
@@ -332,7 +363,7 @@ public class OverlayService extends Service {
         b.setMinimumWidth(0);
         b.setMinWidth(0);
         b.setMinimumHeight(dp(42));
-        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setPadding(dp(2), 0, dp(2), 0);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));
@@ -341,7 +372,7 @@ public class OverlayService extends Service {
         b.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(widthPx, dp(42));
-        lp.leftMargin = dp(4);
+        lp.leftMargin = dp(3);
         b.setLayoutParams(lp);
         if (action != null) b.setOnClickListener(v -> action.run());
         return b;
@@ -373,19 +404,19 @@ public class OverlayService extends Service {
     private void handleOrbTap() {
         long now = SystemClock.uptimeMillis();
         if (now - lastTapTime < 300) {
+            handler.removeCallbacksAndMessages(null);
             PrefsHelper.setQuickHidden(this, !PrefsHelper.isQuickHidden(this));
             expanded = false;
-            applyState();
             lastTapTime = 0;
+            applyState();
             return;
         }
         lastTapTime = now;
+        handler.removeCallbacksAndMessages(null);
         handler.postDelayed(() -> {
-            if (lastTapTime != 0 && SystemClock.uptimeMillis() - lastTapTime >= 290) {
-                expanded = !expanded;
-                applyState();
-                lastTapTime = 0;
-            }
+            expanded = !expanded;
+            lastTapTime = 0;
+            applyState();
         }, 300);
     }
 
@@ -405,6 +436,11 @@ public class OverlayService extends Service {
         if (dockRoot != null && dockParams != null) {
             boolean showBubble = PrefsHelper.isBubbleEnabled(this);
             dockRoot.setVisibility(showBubble ? View.VISIBLE : View.GONE);
+
+            dockParams.x = PrefsHelper.getBubbleX(this);
+            dockParams.y = PrefsHelper.getBubbleY(this);
+            snappedRight = dockParams.x >= 0;
+            rebuildDockOrderIfNeeded();
 
             int preset = PrefsHelper.getActivePreset(this);
             char slotChar = (char) ('A' + preset);
@@ -438,8 +474,6 @@ public class OverlayService extends Service {
                 ((GradientDrawable) lockBg).setColor(locked ? Color.parseColor("#047857") : Color.parseColor("#0E2922"));
             }
 
-            dockParams.x = PrefsHelper.getBubbleX(this);
-            dockParams.y = PrefsHelper.getBubbleY(this);
             safeUpdate(dockRoot, dockParams);
         }
     }
